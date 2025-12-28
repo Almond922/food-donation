@@ -3,19 +3,21 @@
 import { useState, useEffect } from 'react';
 import Table from '@/components/Table';
 import Modal from '@/components/Modal';
+import Button from '@/components/Button';
+import StatusBadge from '@/components/StatusBadge';
+import LoadingSpinner from '@/components/LoadingSpinner';
+import Toast from '@/components/Toast';
 
 export default function UsersPage() {
   const [users, setUsers] = useState([]);
   const [roles, setRoles] = useState([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [toast, setToast] = useState(null);
   const [formData, setFormData] = useState({
-    name: '',
-    phone: '',
-    email: '',
-    role_id: '',
-    address: '',
-    city: '',
+    name: '', phone: '', email: '', role_id: '', address: '', city: ''
   });
 
   const columns = [
@@ -23,7 +25,11 @@ export default function UsersPage() {
     { key: 'name', label: 'Name' },
     { key: 'email', label: 'Email' },
     { key: 'phone', label: 'Phone' },
-    { key: 'role_name', label: 'Role' },
+    { 
+      key: 'role_name', 
+      label: 'Role',
+      render: (value) => value ? <StatusBadge status={value} /> : <span className="text-gray-400">—</span>
+    },
     { key: 'city', label: 'City' },
   ];
 
@@ -32,68 +38,58 @@ export default function UsersPage() {
     fetchRoles();
   }, []);
 
-  /* ================= SAFE FETCH HELPERS ================= */
-
-  const safeFetchJson = async (url) => {
+  const fetchUsers = async () => {
+    setLoading(true);
     try {
-      const res = await fetch(url);
-
-      if (!res.ok) {
-        console.error(`API error ${res.status} for ${url}`);
-        return [];
-      }
-
-      const text = await res.text();
-      if (!text) return [];
-
-      const parsed = JSON.parse(text);
-      return parsed.data || [];
-    } catch (err) {
-      console.error(err);
-      return [];
+      const res = await fetch('/api/users');
+      const data = await res.json();
+      setUsers(data);
+    } catch (error) {
+      setToast({ message: 'Failed to fetch users', type: 'error' });
+    } finally {
+      setLoading(false);
     }
   };
 
-  /* ================= FETCH FUNCTIONS ================= */
-
-  const fetchUsers = async () => {
-    const data = await safeFetchJson('/api/users');
-    setUsers(data);
-  };
-
   const fetchRoles = async () => {
-    const data = await safeFetchJson('/api/roles');
-    setRoles(data);
+    try {
+      const res = await fetch('/api/roles');
+      const data = await res.json();
+      setRoles(data);
+    } catch (error) {
+      console.error('Failed to fetch roles:', error);
+    }
   };
-
-  /* ================= CRUD HANDLERS ================= */
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setSubmitting(true);
+    
+    try {
+      const method = editingUser ? 'PUT' : 'POST';
+      const body = editingUser ? { ...formData, user_id: editingUser.user_id } : formData;
 
-    const method = editingUser ? 'PUT' : 'POST';
-    const body = editingUser
-      ? { ...formData, user_id: editingUser.user_id }
-      : formData;
+      const res = await fetch('/api/users', {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
 
-    await fetch('/api/users', {
-      method,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
+      if (!res.ok) throw new Error('Failed to save user');
 
-    setIsModalOpen(false);
-    setEditingUser(null);
-    setFormData({
-      name: '',
-      phone: '',
-      email: '',
-      role_id: '',
-      address: '',
-      city: '',
-    });
-
-    fetchUsers();
+      setIsModalOpen(false);
+      setEditingUser(null);
+      setFormData({ name: '', phone: '', email: '', role_id: '', address: '', city: '' });
+      fetchUsers();
+      setToast({ 
+        message: editingUser ? 'User updated successfully' : 'User created successfully', 
+        type: 'success' 
+      });
+    } catch (error) {
+      setToast({ message: error.message, type: 'error' });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleEdit = (user) => {
@@ -110,138 +106,177 @@ export default function UsersPage() {
   };
 
   const handleDelete = async (user) => {
-    if (confirm('Are you sure you want to delete this user?')) {
-      await fetch(`/api/users?id=${user.user_id}`, { method: 'DELETE' });
-      fetchUsers();
+    if (confirm(`Are you sure you want to delete "${user.name}"? This action cannot be undone.`)) {
+      try {
+        const res = await fetch(`/api/users?id=${user.user_id}`, { method: 'DELETE' });
+        if (!res.ok) throw new Error('Failed to delete user');
+        fetchUsers();
+        setToast({ message: 'User deleted successfully', type: 'success' });
+      } catch (error) {
+        setToast({ message: error.message, type: 'error' });
+      }
     }
   };
 
   const openAddModal = () => {
     setEditingUser(null);
-    setFormData({
-      name: '',
-      phone: '',
-      email: '',
-      role_id: '',
-      address: '',
-      city: '',
-    });
+    setFormData({ name: '', phone: '', email: '', role_id: '', address: '', city: '' });
     setIsModalOpen(true);
   };
 
-  /* ================= RENDER ================= */
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <LoadingSpinner text="Loading users..." />
+      </div>
+    );
+  }
 
   return (
-    <div>
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold text-gray-800">Users</h1>
-        <button
-          onClick={openAddModal}
-          className="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700 transition"
-        >
-          + Add User
-        </button>
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-800">Users</h1>
+          <p className="text-gray-500 text-sm mt-1">Manage system users and their roles</p>
+        </div>
+        <Button onClick={openAddModal} icon="+" variant="primary">
+          Add User
+        </Button>
       </div>
 
-      <Table
-        columns={columns}
-        data={users}
-        onEdit={handleEdit}
+      {/* Stats Summary */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="bg-white rounded-lg border border-gray-100 p-4">
+          <p className="text-2xl font-bold text-gray-800">{users.length}</p>
+          <p className="text-sm text-gray-500">Total Users</p>
+        </div>
+        {roles.map((role) => (
+          <div key={role.role_id} className="bg-white rounded-lg border border-gray-100 p-4">
+            <p className="text-2xl font-bold text-gray-800">
+              {users.filter(u => u.role_id === role.role_id).length}
+            </p>
+            <p className="text-sm text-gray-500">{role.role_name}s</p>
+          </div>
+        ))}
+      </div>
+
+      {/* Table */}
+      <Table 
+        columns={columns} 
+        data={users} 
+        onEdit={handleEdit} 
         onDelete={handleDelete}
+        searchPlaceholder="Search users by name, email, city..."
+        emptyMessage="No users found. Add your first user to get started."
       />
 
+      {/* Modal */}
       <Modal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        title={editingUser ? 'Edit User' : 'Add User'}
+        title={editingUser ? 'Edit User' : 'Add New User'}
+        size="lg"
       >
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700">Name</label>
-            <input
-              type="text"
-              required
-              value={formData.name}
-              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              className="mt-1 w-full border rounded px-3 py-2"
-            />
+        <form onSubmit={handleSubmit} className="space-y-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Name *</label>
+              <input
+                type="text"
+                required
+                value={formData.name}
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                className="w-full border border-gray-200 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-green-500 focus:border-green-500 transition"
+                placeholder="Enter full name"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
+              <input
+                type="email"
+                value={formData.email}
+                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                className="w-full border border-gray-200 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-green-500 focus:border-green-500 transition"
+                placeholder="user@example.com"
+              />
+            </div>
+          </div>
+          
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Phone</label>
+              <input
+                value={formData.phone}
+                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                className="w-full border border-gray-200 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-green-500 focus:border-green-500 transition"
+                placeholder="123456789"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Role</label>
+              <select
+                value={formData.role_id}
+                onChange={(e) => setFormData({ ...formData, role_id: e.target.value })}
+                className="w-full border border-gray-200 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-green-500 focus:border-green-500 transition"
+              >
+                <option value="">Select a role</option>
+                {roles.map((role) => (
+                  <option key={role.role_id} value={role.role_id}>{role.role_name}</option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700">Email</label>
-            <input
-              type="email"
-              value={formData.email}
-              onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-              className="mt-1 w-full border rounded px-3 py-2"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700">Phone</label>
-            <input
-              type="tel"
-              value={formData.phone}
-              onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-              className="mt-1 w-full border rounded px-3 py-2"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700">Role</label>
-            <select
-              value={formData.role_id}
-              onChange={(e) => setFormData({ ...formData, role_id: e.target.value })}
-              className="mt-1 w-full border rounded px-3 py-2"
-            >
-              <option value="">Select Role</option>
-              {roles.map((role) => (
-                <option key={role.role_id} value={role.role_id}>
-                  {role.role_name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700">Address</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Address</label>
             <input
               type="text"
               value={formData.address}
               onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-              className="mt-1 w-full border rounded px-3 py-2"
+              className="w-full border border-gray-200 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-green-500 focus:border-green-500 transition"
+              placeholder="Street address"
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700">City</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1">City</label>
             <input
               type="text"
               value={formData.city}
               onChange={(e) => setFormData({ ...formData, city: e.target.value })}
-              className="mt-1 w-full border rounded px-3 py-2"
+              className="w-full border border-gray-200 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-green-500 focus:border-green-500 transition"
+              placeholder="City name"
             />
           </div>
 
-          <div className="flex justify-end space-x-2 pt-4">
-            <button
+          <div className="flex justify-end gap-3 pt-4 border-t border-gray-100">
+            <Button
               type="button"
+              variant="secondary"
               onClick={() => setIsModalOpen(false)}
-              className="px-4 py-2 border rounded"
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
-              className="px-4 py-2 bg-green-600 text-white rounded"
+              variant="primary"
+              loading={submitting}
             >
-              {editingUser ? 'Update' : 'Create'}
-            </button>
+              {editingUser ? 'Update User' : 'Create User'}
+            </Button>
           </div>
         </form>
       </Modal>
+
+      {/* Toast */}
+      {toast && (
+        <Toast
+          message={toast.message}
+          type={toast.type}
+          onClose={() => setToast(null)}
+        />
+      )}
     </div>
   );
 }
-
-
