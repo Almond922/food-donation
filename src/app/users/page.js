@@ -17,7 +17,7 @@ export default function UsersPage() {
   const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState(null);
   const [formData, setFormData] = useState({
-    name: '', phone: '', email: '', role_id: '', address: '', city: ''
+    name: '', phone: '', email: '', role_id: '', address: '', city: '', password: ''
   });
 
   const columns = [
@@ -43,7 +43,8 @@ export default function UsersPage() {
     try {
       const res = await fetch('/api/users');
       const data = await res.json();
-      setUsers(data);
+      const items = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
+      setUsers(items);
     } catch (error) {
       setToast({ message: 'Failed to fetch users', type: 'error' });
     } finally {
@@ -66,20 +67,28 @@ export default function UsersPage() {
     setSubmitting(true);
     
     try {
-      const method = editingUser ? 'PUT' : 'POST';
-      const body = editingUser ? { ...formData, user_id: editingUser.user_id } : formData;
 
-      const res = await fetch('/api/users', {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
+      let res;
+      if (editingUser) {
+        // Update user (PUT to /api/users)
+        res = await fetch('/api/users', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...formData, user_id: editingUser.user_id }),
+        });
+      } else {
+        // Create user (POST to /api/auth/register)
+        res = await fetch('/api/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(formData),
+        });
+      }
 
       if (!res.ok) throw new Error('Failed to save user');
-
       setIsModalOpen(false);
       setEditingUser(null);
-      setFormData({ name: '', phone: '', email: '', role_id: '', address: '', city: '' });
+      setFormData({ name: '', phone: '', email: '', role_id: '', address: '', city: '', password: '' });
       fetchUsers();
       setToast({ 
         message: editingUser ? 'User updated successfully' : 'User created successfully', 
@@ -101,6 +110,7 @@ export default function UsersPage() {
       role_id: user.role_id || '',
       address: user.address || '',
       city: user.city || '',
+      password: '',
     });
     setIsModalOpen(true);
   };
@@ -120,7 +130,7 @@ export default function UsersPage() {
 
   const openAddModal = () => {
     setEditingUser(null);
-    setFormData({ name: '', phone: '', email: '', role_id: '', address: '', city: '' });
+    setFormData({ name: '', phone: '', email: '', role_id: '', address: '', city: '', password: '' });
     setIsModalOpen(true);
   };
 
@@ -146,19 +156,9 @@ export default function UsersPage() {
       </div>
 
       {/* Stats Summary */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="bg-white rounded-lg border border-gray-100 p-4">
-          <p className="text-2xl font-bold text-gray-800">{users.length}</p>
-          <p className="text-sm text-gray-500">Total Users</p>
-        </div>
-        {roles.map((role) => (
-          <div key={role.role_id} className="bg-white rounded-lg border border-gray-100 p-4">
-            <p className="text-2xl font-bold text-gray-800">
-              {users.filter(u => u.role_id === role.role_id).length}
-            </p>
-            <p className="text-sm text-gray-500">{role.role_name}s</p>
-          </div>
-        ))}
+      <div className="bg-white rounded-lg border border-gray-100 p-4 w-full md:w-64">
+        <p className="text-2xl font-bold text-gray-800">{users.length}</p>
+        <p className="text-sm text-gray-500">Total Users</p>
       </div>
 
       {/* Table */}
@@ -180,6 +180,17 @@ export default function UsersPage() {
       >
         <form onSubmit={handleSubmit} className="space-y-5">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Password *</label>
+              <input
+                type="password"
+                required={!editingUser}
+                value={formData.password}
+                onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                className="w-full border border-gray-200 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-green-500 focus:border-green-500 transition"
+                placeholder="Enter password"
+              />
+            </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Name *</label>
               <input

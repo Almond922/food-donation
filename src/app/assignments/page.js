@@ -15,6 +15,7 @@ export default function AssignmentsPage() {
   const [editingAssignment, setEditingAssignment] = useState(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [autoAssigning, setAutoAssigning] = useState(false);
   const [toast, setToast] = useState(null);
   const [formData, setFormData] = useState({
     request_id: '', assigned_to: '', pickup_time: '', delivery_time: '', assignment_status_id: ''
@@ -58,6 +59,38 @@ export default function AssignmentsPage() {
       setToast({ message: 'Failed to fetch assignments', type: 'error' });
     } finally {
       setLoading(false);
+    }
+  };
+
+  const runAutoAssign = async () => {
+    setAutoAssigning(true);
+    try {
+      const res = await fetch('/api/assignments/auto-assign', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+
+      const data = await res.json();
+      if (!res.ok || data?.success === false) {
+        throw new Error(data?.error || 'Auto-assign failed');
+      }
+
+      const assignedCount = Array.isArray(data?.results)
+        ? data.results.filter((r) => r.assigned).length
+        : 0;
+
+      setToast({
+        message: `Auto-assign complete: ${assignedCount} request${assignedCount === 1 ? '' : 's'} assigned`,
+        type: 'success',
+      });
+
+      // Refresh data to reflect new assignments
+      fetchAssignments();
+    } catch (error) {
+      setToast({ message: error.message, type: 'error' });
+    } finally {
+      setAutoAssigning(false);
     }
   };
 
@@ -157,9 +190,14 @@ export default function AssignmentsPage() {
           <h1 className="text-2xl font-bold text-gray-800">Assignments</h1>
           <p className="text-gray-500 text-sm mt-1">Track volunteer delivery assignments</p>
         </div>
-        <Button onClick={openAddModal} icon="+" variant="primary">
-          Add Assignment
-        </Button>
+        <div className="flex flex-wrap gap-3">
+          <Button onClick={runAutoAssign} variant="outline" icon="⚡" loading={autoAssigning} disabled={autoAssigning}>
+            Auto-assign
+          </Button>
+          <Button onClick={openAddModal} icon="+" variant="primary">
+            Add Assignment
+          </Button>
+        </div>
       </div>
 
       {/* Stats Summary */}

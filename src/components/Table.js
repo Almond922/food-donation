@@ -10,8 +10,12 @@ export default function Table({
   searchable = true,
   searchPlaceholder = "Search...",
   loading = false,
-  emptyMessage = "No data available"
+  emptyMessage = "No data available",
+  toolbarExtras = null
 }) {
+  // Guard against non-array inputs to keep downstream operations safe
+  const safeData = Array.isArray(data) ? data : [];
+
   const [searchTerm, setSearchTerm] = useState('');
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
   const [currentPage, setCurrentPage] = useState(1);
@@ -19,13 +23,13 @@ export default function Table({
 
   // Filter data based on search term
   const filteredData = useMemo(() => {
-    if (!searchTerm) return data;
-    return data.filter(row => 
+    if (!searchTerm) return safeData;
+    return safeData.filter(row => 
       columns.some(col => 
         String(row[col.key] || '').toLowerCase().includes(searchTerm.toLowerCase())
       )
     );
-  }, [data, searchTerm, columns]);
+  }, [safeData, searchTerm, columns]);
 
   // Sort data
   const sortedData = useMemo(() => {
@@ -82,34 +86,43 @@ export default function Table({
   return (
     <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden animate-fade-in">
       {/* Search Bar */}
-      {searchable && (
+      {(searchable || toolbarExtras) && (
         <div className="p-4 border-b border-gray-100 bg-gray-50/50">
-          <div className="relative max-w-md">
-            <svg
-              className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-            </svg>
-            <input
-              type="text"
-              placeholder={searchPlaceholder}
-              value={searchTerm}
-              onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
-              className="w-full pl-10 pr-4 py-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-all"
-            />
-            {searchTerm && (
-              <button
-                onClick={() => setSearchTerm('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-              >
-                ✕
-              </button>
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            {searchable && (
+              <div className="relative w-full max-w-md">
+                <svg
+                  className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+                <input
+                  type="text"
+                  placeholder={searchPlaceholder}
+                  value={searchTerm}
+                  onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
+                  className="w-full pl-10 pr-4 py-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-all"
+                />
+                {searchTerm && (
+                  <button
+                    onClick={() => setSearchTerm('')}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+            )}
+            {toolbarExtras && (
+              <div className="md:ml-4 w-full md:w-auto">
+                {toolbarExtras}
+              </div>
             )}
           </div>
-          {searchTerm && (
+          {searchable && searchTerm && (
             <p className="mt-2 text-sm text-gray-500">
               Found {filteredData.length} result{filteredData.length !== 1 ? 's' : ''}
             </p>

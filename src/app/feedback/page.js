@@ -21,20 +21,22 @@ export default function FeedbackPage() {
 
   const columns = [
     { key: 'feedback_id', label: 'ID' },
-    { key: 'from_user_name', label: 'From' },
-    { key: 'to_user_name', label: 'To' },
+    { key: 'from_user_name', label: 'FROM' },
+    { key: 'to_user_name', label: 'TO' },
     { 
       key: 'rating', 
-      label: 'Rating',
+      label: 'RATING',
       render: (value) => (
         <div className="flex items-center gap-1">
-          <span className="text-yellow-500">{value}</span>
+          {Array.from({ length: value }).map((_, i) => (
+            <span key={i} className="text-yellow-400">★</span>
+          ))}
         </div>
       )
     },
     { 
       key: 'comments', 
-      label: 'Comments',
+      label: 'COMMENTS',
       render: (value) => (
         <span className="text-gray-600 max-w-xs truncate block" title={value}>
           {value || '—'}
@@ -53,10 +55,7 @@ export default function FeedbackPage() {
     try {
       const res = await fetch('/api/feedback');
       const data = await res.json();
-      setFeedback(data.map(f => ({
-        ...f,
-        rating: '⭐'.repeat(f.rating)
-      })));
+      setFeedback(data);
     } catch (error) {
       setToast({ message: 'Failed to fetch feedback', type: 'error' });
     } finally {
@@ -67,10 +66,13 @@ export default function FeedbackPage() {
   const fetchUsers = async () => {
     try {
       const res = await fetch('/api/users');
+      if (!res.ok) throw new Error('Failed to fetch users');
       const data = await res.json();
-      setUsers(data);
+      const usersList = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
+      setUsers(usersList);
     } catch (error) {
       console.error('Failed to fetch users:', error);
+      setUsers([]);
     }
   };
 
@@ -107,12 +109,11 @@ export default function FeedbackPage() {
 
   const handleEdit = (fb) => {
     setEditingFeedback(fb);
-    const ratingNum = fb.rating ? fb.rating.length : 0;
     setFormData({
       from_user: fb.from_user || '',
       to_user: fb.to_user || '',
       listing_id: fb.listing_id || '',
-      rating: ratingNum || '',
+      rating: fb.rating?.toString() || '',
       comments: fb.comments || '',
     });
     setIsModalOpen(true);
@@ -138,12 +139,10 @@ export default function FeedbackPage() {
   };
 
   // Calculate stats
-  const rawFeedback = feedback.map(f => ({ ...f, ratingNum: f.rating ? f.rating.length : 0 }));
-  const avgRating = rawFeedback.length > 0 
-    ? (rawFeedback.reduce((acc, f) => acc + f.ratingNum, 0) / rawFeedback.length).toFixed(1)
+  const avgRating = feedback.length > 0 
+    ? (feedback.reduce((acc, f) => acc + f.rating, 0) / feedback.length).toFixed(1)
     : '0.0';
-  const fiveStars = rawFeedback.filter(f => f.ratingNum === 5).length;
-  const fourPlusStars = rawFeedback.filter(f => f.ratingNum >= 4).length;
+  const fiveStars = feedback.filter(f => f.rating === 5).length;
 
   if (loading) {
     return (
@@ -158,8 +157,8 @@ export default function FeedbackPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-800">Feedback</h1>
-          <p className="text-gray-500 text-sm mt-1">User ratings and reviews</p>
+          <h1 className="text-3xl font-bold text-gray-900">User Feedback</h1>
+          <p className="text-gray-600 text-sm mt-1">Manage and review user feedback on donations and deliveries</p>
         </div>
         <Button onClick={openAddModal} icon="+" variant="primary">
           Add Feedback
@@ -167,25 +166,18 @@ export default function FeedbackPage() {
       </div>
 
       {/* Stats Summary */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="bg-white rounded-lg border border-gray-100 p-4">
-          <p className="text-2xl font-bold text-gray-800">{feedback.length}</p>
-          <p className="text-sm text-gray-500">Total Reviews</p>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="bg-white rounded-lg border border-l-4 border-l-yellow-400 border-gray-200 p-5 shadow-sm">
+          <p className="text-sm text-gray-600 font-medium mb-2">Total Feedback</p>
+          <p className="text-4xl font-bold text-gray-900">{feedback.length}</p>
         </div>
-        <div className="bg-amber-50 rounded-lg border border-amber-100 p-4">
-          <div className="flex items-center gap-2">
-            <p className="text-2xl font-bold text-amber-600">{avgRating}</p>
-            <span className="text-xl">⭐</span>
-          </div>
-          <p className="text-sm text-amber-600">Average Rating</p>
+        <div className="bg-white rounded-lg border border-l-4 border-l-green-400 border-gray-200 p-5 shadow-sm">
+          <p className="text-sm text-gray-600 font-medium mb-2">5-Star Ratings</p>
+          <p className="text-4xl font-bold text-green-600">{fiveStars}</p>
         </div>
-        <div className="bg-green-50 rounded-lg border border-green-100 p-4">
-          <p className="text-2xl font-bold text-green-600">{fiveStars}</p>
-          <p className="text-sm text-green-600">5-Star Reviews</p>
-        </div>
-        <div className="bg-blue-50 rounded-lg border border-blue-100 p-4">
-          <p className="text-2xl font-bold text-blue-600">{fourPlusStars}</p>
-          <p className="text-sm text-blue-600">4+ Star Reviews</p>
+        <div className="bg-white rounded-lg border border-l-4 border-l-blue-400 border-gray-200 p-5 shadow-sm">
+          <p className="text-sm text-gray-600 font-medium mb-2">Average Rating</p>
+          <p className="text-4xl font-bold text-blue-600">{avgRating}</p>
         </div>
       </div>
 

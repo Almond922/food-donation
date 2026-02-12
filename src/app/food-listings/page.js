@@ -1,12 +1,13 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import Table from '@/components/Table';
 import Modal from '@/components/Modal';
 import Button from '@/components/Button';
 import StatusBadge from '@/components/StatusBadge';
 import LoadingSpinner from '@/components/LoadingSpinner';
 import Toast from '@/components/Toast';
+import ExpiryBadge from '@/components/ExpiryBadge';
 
 export default function FoodListingsPage() {
   const [listings, setListings] = useState([]);
@@ -16,6 +17,8 @@ export default function FoodListingsPage() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState(null);
+  const [hideExpired, setHideExpired] = useState(false);
+  const [sortByExpiry, setSortByExpiry] = useState(true);
   const [formData, setFormData] = useState({
     user_id: '', category_id: '', quantity: '', prepared_time: '', expiry_time: '', status_id: '', pickup_location_id: ''
   });
@@ -44,6 +47,11 @@ export default function FoodListingsPage() {
       label: 'Status',
       render: (value) => value ? <StatusBadge status={value} /> : <span className="text-gray-400">—</span>
     },
+    { 
+      key: 'expiry_time', 
+      label: 'Expires',
+      render: (value) => value ? <ExpiryBadge expiryTime={value} /> : <span className="text-gray-400">—</span>
+    },
     { key: 'pickup_address', label: 'Pickup Location' },
   ];
 
@@ -57,7 +65,8 @@ export default function FoodListingsPage() {
     try {
       const res = await fetch('/api/food-listings');
       const data = await res.json();
-      setListings(data);
+      const items = Array.isArray(data) ? data : [];
+      setListings(items);
     } catch (error) {
       setToast({ message: 'Failed to fetch listings', type: 'error' });
     } finally {
@@ -147,6 +156,27 @@ export default function FoodListingsPage() {
     pickedUp: listings.filter(l => l.status_name === 'Picked Up').length,
   };
 
+  // Apply expiry filters and sorting before rendering
+  const derivedListings = useMemo(() => {
+    const base = Array.isArray(listings) ? [...listings] : [];
+    const filtered = hideExpired
+      ? base.filter(item => {
+          if (!item?.expiry_time) return true;
+          const expiresAt = new Date(item.expiry_time).getTime();
+          if (Number.isNaN(expiresAt)) return true;
+          return expiresAt > Date.now();
+        })
+      : base;
+
+    if (!sortByExpiry) return filtered;
+
+    return [...filtered].sort((a, b) => {
+      const aTime = a?.expiry_time ? new Date(a.expiry_time).getTime() : Number.POSITIVE_INFINITY;
+      const bTime = b?.expiry_time ? new Date(b.expiry_time).getTime() : Number.POSITIVE_INFINITY;
+      return aTime - bTime;
+    });
+  }, [listings, hideExpired, sortByExpiry]);
+
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
@@ -191,10 +221,32 @@ export default function FoodListingsPage() {
       {/* Table */}
       <Table 
         columns={columns} 
-        data={listings} 
+        data={derivedListings} 
         onEdit={handleEdit} 
         onDelete={handleDelete}
         searchPlaceholder="Search by donor, category, location..."
+        toolbarExtras={(
+          <div className="flex flex-wrap items-center gap-4 text-sm text-gray-700">
+            <label className="inline-flex items-center gap-2">
+              <input
+                type="checkbox"
+                className="h-4 w-4 rounded border-gray-300 text-green-600 focus:ring-green-500"
+                checked={hideExpired}
+                onChange={(e) => setHideExpired(e.target.checked)}
+              />
+              <span>Hide expired</span>
+            </label>
+            <label className="inline-flex items-center gap-2">
+              <input
+                type="checkbox"
+                className="h-4 w-4 rounded border-gray-300 text-green-600 focus:ring-green-500"
+                checked={sortByExpiry}
+                onChange={(e) => setSortByExpiry(e.target.checked)}
+              />
+              <span>Sort by expiry (earliest first)</span>
+            </label>
+          </div>
+        )}
         emptyMessage="No food listings found. Create your first listing to get started."
       />
 
